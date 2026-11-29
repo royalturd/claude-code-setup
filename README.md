@@ -4,6 +4,23 @@ PowerShell script that sets up Claude Code on Windows with the same plugins, ski
 
 ## Usage
 
+Download with curl and run (PowerShell or cmd):
+
+```powershell
+curl.exe -fsSL -o install-claude-code.ps1 https://raw.githubusercontent.com/royalturd/claude-code-setup/main/install-claude-code.ps1
+powershell -ExecutionPolicy Bypass -File .\install-claude-code.ps1
+```
+
+Use `curl.exe`, not `curl`: in Windows PowerShell 5.1, `curl` is an alias for `Invoke-WebRequest` and does not accept these flags.
+
+One-liner alternative in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/royalturd/claude-code-setup/main/install-claude-code.ps1 | iex
+```
+
+From a clone of this repo:
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install-claude-code.ps1
 ```

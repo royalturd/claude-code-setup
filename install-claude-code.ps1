@@ -3,7 +3,9 @@
 #   - Marketplace: claude-plugins-official (anthropics/claude-plugins-official)
 #   - Skill:   find-skills       (vercel-labs/skills, via `npx skills`)
 #
-# Run:  powershell -ExecutionPolicy Bypass -File .\install-claude-code.ps1
+# Run:
+#   curl.exe -fsSL -o install-claude-code.ps1 https://raw.githubusercontent.com/royalturd/claude-code-setup/main/install-claude-code.ps1
+#   powershell -ExecutionPolicy Bypass -File .\install-claude-code.ps1
 
 $ErrorActionPreference = 'Stop'
 
