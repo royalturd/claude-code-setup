@@ -4,6 +4,8 @@ by [royalturd](https://github.com/royalturd)
 
 PowerShell script that sets up Claude Code on Windows with the same plugins, skills and settings as my Linux machine.
 
+![Checklist TUI of install-claude-code.ps1](assets/tui.png)
+
 ## Usage
 
 Download with the built-in `Invoke-WebRequest` and run (PowerShell):
