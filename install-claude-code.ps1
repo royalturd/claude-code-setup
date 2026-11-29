@@ -4,7 +4,7 @@
 #   - Skill:   find-skills       (vercel-labs/skills, via `npx skills`)
 #
 # Run:
-#   curl.exe -fsSL -o install-claude-code.ps1 https://raw.githubusercontent.com/royalturd/claude-code-setup/main/install-claude-code.ps1
+#   Invoke-WebRequest -UseBasicParsing -Uri https://raw.githubusercontent.com/royalturd/claude-code-setup/main/install-claude-code.ps1 -OutFile install-claude-code.ps1
 #   powershell -ExecutionPolicy Bypass -File .\install-claude-code.ps1
 
 $ErrorActionPreference = 'Stop'
