@@ -2,8 +2,12 @@
 # by royalturd - https://github.com/royalturd/claude-code-setup
 #
 #   1. Checks whether Claude Code is installed. If not, installs it first.
-#   2. Opens a checklist TUI to pick plugins, skills, projects and settings.
+#   2. Opens a checklist TUI to pick tools, plugins, skills, projects and settings.
 #   3. Installs the selected items with live spinners and a progress bar.
+#
+# Tools:    Git, Node.js LTS, Windows Terminal (winget; ticked when missing)
+# Job-search tools: Python 3.12, Bun, MiKTeX (winget), 15 LaTeX packages,
+#           pypdf + openpyxl (pip), ai-job-search portal CLIs (bun install)
 #
 # Plugins:  caveman, claude-hud, filetree, savvy-progress, graphify, reflexion,
 #           humanizer, rust-anything (each from its own marketplace)
@@ -192,7 +196,7 @@ function Test-Cmd($name) { [bool](Get-Command $name -ErrorAction SilentlyContinu
 function New-Result([string]$status, [string]$detail) { [pscustomobject]@{ Status = $status; Detail = $detail } }
 
 # Starts a native command without blocking, with output captured for the log.
-function Start-Proc([string]$exe, [string[]]$ArgList) {
+function Start-Proc([string]$exe, [string[]]$ArgList, [string]$WorkDir) {
     $file = (Get-Command $exe -ErrorAction Stop | Select-Object -First 1).Source
     $list = @($ArgList)
     if ($file -like '*.ps1') {
@@ -216,6 +220,7 @@ function Start-Proc([string]$exe, [string[]]$ArgList) {
     $psi.RedirectStandardError  = $true
     $psi.StandardOutputEncoding = [Text.Encoding]::UTF8
     $psi.StandardErrorEncoding  = [Text.Encoding]::UTF8
+    if ($WorkDir) { $psi.WorkingDirectory = $WorkDir }
     $p = [System.Diagnostics.Process]::Start($psi)
     $p.StandardInput.Close()
     [pscustomobject]@{ Kind = 'proc'; P = $p; Out = $p.StandardOutput.ReadToEndAsync(); Err = $p.StandardError.ReadToEndAsync() }
@@ -301,6 +306,20 @@ function Apply-Json($path, $values, [string]$note) {
     New-Item -ItemType Directory -Force -Path (Split-Path $path) | Out-Null
     Merge-JsonFile $path $values
     New-Result 'OK' $note
+}
+
+# Reloads PATH from the registry so tools installed by winget are found in this session.
+function Update-SessionPath {
+    $m = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+    $u = [Environment]::GetEnvironmentVariable('Path', 'User')
+    $parts = @($env:Path -split ';') + @($m -split ';') + @($u -split ';') | Where-Object { $_ } | Select-Object -Unique
+    $env:Path = $parts -join ';'
+}
+
+# True when the command exists and is not a Microsoft Store stub (python.exe in WindowsApps).
+function Test-RealCmd($name) {
+    $c = Get-Command $name -ErrorAction SilentlyContinue | Select-Object -First 1
+    [bool]($c -and $c.Source -notlike '*\WindowsApps\*')
 }
 
 function Get-InstalledPlugins {
@@ -397,7 +416,7 @@ $script:Total    = 0
 $script:RunStart = Get-Date
 
 function Add-Task([string]$section, [string]$label, [string]$type, [hashtable]$data) {
-    $o = [ordered]@{ Section = $section; Label = $label; Type = $type; DryText = ''; ArgList = @(); OkPattern = $null }
+    $o = [ordered]@{ Section = $section; Label = $label; Type = $type; DryText = ''; ArgList = @(); OkPattern = $null; WorkDir = '' }
     foreach ($k in $data.Keys) { $o[$k] = $data[$k] }
     $script:Tasks.Add([pscustomobject]$o)
 }
@@ -465,7 +484,7 @@ function Invoke-Task($t) {
     }
     switch ($t.Type) {
         'proc' {
-            try { $j = Start-Proc $t.Exe $t.ArgList } catch { return New-Result 'FAIL' "$($t.Exe) not found" }
+            try { $j = Start-Proc $t.Exe $t.ArgList $t.WorkDir } catch { return New-Result 'FAIL' "$($t.Exe) not found" }
             Wait-Work $j $t.Label
             $r = Complete-Proc $j $t.DryText
             if ($r.Code -eq 0) { return New-Result 'OK' '' }
@@ -614,6 +633,17 @@ try {
     $hasNpx    = Test-Cmd 'npx'
     $hasIsled  = Test-Path $Isled
     $jobDir    = Join-Path $env:USERPROFILE 'ai-job-search'
+    $hasWinget = Test-Cmd 'winget'
+    $hasGit    = Test-Cmd 'git'
+    $hasPython = (Test-RealCmd 'python') -or (Test-RealCmd 'py')
+    $hasBun    = Test-Cmd 'bun'
+    $hasTex    = (Test-Cmd 'lualatex') -and (Test-Cmd 'xelatex')
+    $pipOk     = $false
+    if ($hasPython) {
+        $pyExe = 'py'
+        if (Test-RealCmd 'python') { $pyExe = 'python' }   # same interpreter ai-job-search calls
+        $pipOk = (Complete-Proc (Start-Proc $pyExe @('-c', 'import pypdf, openpyxl')) 'check pypdf/openpyxl').Code -eq 0
+    }
 
     $items = New-Object System.Collections.Generic.List[object]
     $script:CurSection = ''
@@ -638,6 +668,17 @@ try {
         @('rust-anything@rust-anything',       'rust-anything',           'erkamyaman/rust-anything',         'port code to Rust')
     )
 
+    function Add-Winget($id, $label, $wingetId, [bool]$has, $note) {
+        if ($has) { $note += ' (installed)' }
+        elseif (-not $hasWinget) { $note += ' - winget not found' }
+        Add-Item 'tool-winget' $id $label $note (-not $has) @{ Winget = $wingetId }
+    }
+
+    Add-Header 'Tools'
+    Add-Winget 'git'  'Git'              'Git.Git'                   $hasGit           'clones ai-job-search'
+    Add-Winget 'node' 'Node.js LTS'      'OpenJS.NodeJS.LTS'         $hasNpx           'npx, for find-skills'
+    Add-Winget 'wt'   'Windows Terminal' 'Microsoft.WindowsTerminal' (Test-Cmd 'wt')   'Unicode glyphs in this TUI'
+
     Add-Header 'Plugins'
     foreach ($d in $pluginDefs) {
         $note = $d[3]
@@ -647,8 +688,8 @@ try {
 
     Add-Header 'Skills'
     $npxNote = 'via npx'
-    if (-not $hasNpx) { $npxNote = 'needs Node.js (npx not found)' }
-    Add-Item 'skill-npx' 'find-skills' 'find-skills' $npxNote $hasNpx $null
+    if (-not $hasNpx) { $npxNote = 'needs Node.js (tick it under Tools)' }
+    Add-Item 'skill-npx' 'find-skills' 'find-skills' $npxNote ($hasNpx -or $hasWinget) $null
     Add-Item 'skill-raw' 'bibtex-tool' 'bibtex-tool' 'dnvriend/bibtex-tool' $true `
         @{ Url = 'https://raw.githubusercontent.com/dnvriend/bibtex-tool/main/plugins/bibtex-tool/skills/bibtex-tool/SKILL.md' }
 
@@ -657,6 +698,16 @@ try {
     if (Test-Path $jobDir) { $jobNote = "already at $jobDir" }
     Add-Item 'project' 'ai-job-search' 'ai-job-search' $jobNote (-not (Test-Path $jobDir)) `
         @{ Url = 'https://github.com/ai-job-search-dev/ai-job-search.git'; Dir = $jobDir }
+
+    Add-Header 'Job-search tools'
+    Add-Winget 'python' 'Python 3.12' 'Python.Python.3.12' $hasPython 'ai-job-search tools/'
+    Add-Winget 'bun'    'Bun'         'Oven-sh.Bun'        $hasBun    'job portal CLIs'
+    Add-Winget 'miktex' 'MiKTeX'      'MiKTeX.MiKTeX'      $hasTex    'lualatex + xelatex for CVs'
+    Add-Item 'tool-latex'   'latex'   'LaTeX packages'   'moderncv, fontawesome5, ... (15) + auto-install' (-not $hasTex) $null
+    $pipNote = 'pdf ATS check, salary import'
+    if ($pipOk) { $pipNote += ' (installed)' }
+    Add-Item 'tool-pip'     'pip'     'pypdf + openpyxl' $pipNote (-not $pipOk) $null
+    Add-Item 'tool-portals' 'portals' 'Portal CLIs'      'bun install in ai-job-search' (-not (Test-Path $jobDir)) $null
 
     Add-Header 'Settings'
     $isledNote = 'isled found'
@@ -691,8 +742,34 @@ try {
     $plugins  = @($chosen | Where-Object { $_.Kind -eq 'plugin' })
     $projects = @($chosen | Where-Object { $_.Kind -eq 'project' })
     function Test-Chosen($kind) { [bool]($chosen | Where-Object { $_.Kind -eq $kind }) }
+    function Test-ChosenId($id) { [bool]($chosen | Where-Object { $_.Id -eq $id }) }
 
     # ------------------------------------------------ 3. Build the task list
+
+    # Tools first: later steps need git, npx, python, bun and LaTeX.
+    $wingetItems = @($chosen | Where-Object { $_.Kind -eq 'tool-winget' })
+    foreach ($w in $wingetItems) {
+        $wArgs = @('install', '--id', $w.Winget, '-e', '--silent', '--accept-source-agreements', '--accept-package-agreements')
+        $section = 'Tools'
+        if ($w.Section -eq 'Job-search tools') { $section = 'Job-search tools' }
+        Add-Task $section $w.Label 'proc' @{
+            Exe = 'winget'; ArgList = $wArgs; OkPattern = 'already installed|No available upgrade|No newer package'
+            DryText = ('winget ' + ($wArgs -join ' '))
+        }
+    }
+    if ($wingetItems.Count -gt 0) {
+        Add-Task 'Tools' 'Reload PATH' 'script' @{
+            Block = {
+                if ($DryRun) { return New-Result 'DRY' 'would reload PATH from the registry' }
+                Update-SessionPath
+                New-Result 'OK' ''
+            }
+        }
+    }
+    # Prefer `python` on PATH (what ai-job-search calls); fall back to the py launcher,
+    # which a fresh winget Python install provides even when it is not on PATH.
+    $pyCmd = 'py'
+    if (Test-RealCmd 'python') { $pyCmd = 'python' }
 
     if ($plugins.Count -gt 0) {
         $repos = @('anthropics/claude-plugins-official') + @($plugins | ForEach-Object { $_.Repo }) | Select-Object -Unique
@@ -711,7 +788,7 @@ try {
     }
 
     if (Test-Chosen 'skill-npx') {
-        if ($hasNpx) {
+        if ($hasNpx -or (Test-ChosenId 'node')) {
             $npxArgs = @('-y', 'skills', 'add', 'vercel-labs/skills', '--skill', 'find-skills', '-g', '-a', 'claude-code', '-y')
             Add-Task 'Skills' 'find-skills' 'proc' @{ Exe = 'npx'; ArgList = $npxArgs; DryText = ('npx ' + ($npxArgs -join ' ')) }
         } else {
@@ -728,13 +805,48 @@ try {
     foreach ($pr in $projects) {
         if (Test-Path $pr.Dir) {
             Add-Task 'Projects' $pr.Id 'script' @{ Block = [scriptblock]::Create("New-Result 'SKIP' 'already at $($pr.Dir)'") }
-        } elseif (-not (Test-Cmd 'git')) {
+        } elseif (-not $hasGit -and -not (Test-ChosenId 'git')) {
             Add-Task 'Projects' $pr.Id 'script' @{ Block = { New-Result 'FAIL' 'git not found; install Git for Windows and re-run' } }
         } else {
             Add-Task 'Projects' $pr.Id 'proc' @{
                 Exe = 'git'; ArgList = @('clone', $pr.Url, $pr.Dir)
                 DryText = "git clone $($pr.Url) $($pr.Dir)"
             }
+        }
+    }
+
+    # Job-search tools that depend on the winget installs and the clone above
+    if (Test-Chosen 'tool-latex') {
+        Add-Task 'Job-search tools' 'MiKTeX auto-install' 'proc' @{
+            Exe = 'initexmf'; ArgList = @('--set-config-value=[MPM]AutoInstall=1')
+            DryText = 'initexmf --set-config-value=[MPM]AutoInstall=1'
+        }
+        $texPkgs = 'moderncv', 'fontawesome5', 'fontawesome6', 'academicons', 'import', 'luatexbase', 'pgf',
+                   'titlesec', 'textpos', 'xltxtra', 'xunicode', 'cite', 'realscripts', 'needspace', 'setspace'
+        foreach ($pkg in $texPkgs) {
+            Add-Task 'Job-search tools' "LaTeX $pkg" 'proc' @{
+                Exe = 'miktex'; ArgList = @('packages', 'install', $pkg); OkPattern = 'already installed'
+                DryText = "miktex packages install $pkg"
+            }
+        }
+    }
+    if (Test-Chosen 'tool-pip') {
+        $pipArgs = @('-m', 'pip', 'install', '--user', 'pypdf', 'openpyxl')
+        if ($pyCmd -eq 'py') { $pipArgs = @('-3') + $pipArgs }
+        Add-Task 'Job-search tools' 'pypdf + openpyxl' 'proc' @{
+            Exe = $pyCmd; ArgList = $pipArgs; DryText = ("$pyCmd " + ($pipArgs -join ' '))
+        }
+    }
+    if (Test-Chosen 'tool-portals') {
+        if ((Test-Path $jobDir) -or (Test-ChosenId 'ai-job-search')) {
+            $portalArgs = @('tools\install_portal_clis.py')
+            if ($pyCmd -eq 'py') { $portalArgs = @('-3') + $portalArgs }
+            Add-Task 'Job-search tools' 'Portal CLIs' 'proc' @{
+                Exe = $pyCmd; ArgList = $portalArgs; WorkDir = $jobDir
+                DryText = "cd $jobDir; $pyCmd $($portalArgs -join ' ')"
+            }
+        } else {
+            Add-Task 'Job-search tools' 'Portal CLIs' 'script' @{ Block = { New-Result 'FAIL' 'ai-job-search is not cloned; tick it under Projects' } }
         }
     }
 

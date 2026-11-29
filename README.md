@@ -55,11 +55,15 @@ Then run `claude` and log in. The script is safe to re-run. A failure in one ste
 
 - Windows with PowerShell 5.1+ or PowerShell 7
 - Internet access
-- Node.js (`npx`) for the `find-skills` skill. Without it that step is skipped and the manual command is printed.
+- `winget` (App Installer, built into Windows 11) to install missing tools
+
+Everything else is installed by the script: missing tools are pre-ticked in the TUI and run first, then PATH is reloaded so later steps find them. Some installers (Git, Windows Terminal, MiKTeX) may show a UAC prompt.
 
 ## What it does
 
 1. **Installs Claude Code** with the official installer (`https://claude.ai/install.ps1`), unless `claude` is already on PATH.
+   - **Tools** (winget, ticked when missing): Git, Node.js LTS, Windows Terminal
+   - **Job-search tools** for ai-job-search: Python 3.12, Bun, MiKTeX (winget); MiKTeX auto-install plus 15 LaTeX packages (`moderncv`, `fontawesome5`, ...); `pypdf` and `openpyxl` (pip); portal CLIs (`tools\install_portal_clis.py`)
 2. **Adds plugin marketplaces**
    - `anthropics/claude-plugins-official`
    - `JuliusBrussee/caveman`
