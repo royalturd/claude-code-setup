@@ -1,5 +1,7 @@
 # install-claude-code.ps1
 
+by [royalturd](https://github.com/royalturd)
+
 PowerShell script that sets up Claude Code on Windows with the same plugins, skills and settings as my Linux machine.
 
 ## Usage
@@ -23,7 +25,31 @@ From a clone of this repo:
 powershell -ExecutionPolicy Bypass -File .\install-claude-code.ps1
 ```
 
-Then run `claude` and log in. The script is safe to re-run: steps that are already done print a warning and continue.
+The script first checks whether Claude Code is installed and installs it if not. It then opens a checklist TUI:
+
+| Key | Action |
+| --- | --- |
+| Up / Down (or K / J) | Move |
+| Space | Toggle item |
+| A / N | Select all / none |
+| Enter | Install selection |
+| Q / Esc | Quit without changes |
+
+The logo animates in, each install step shows a live spinner, and an overall progress bar tracks steps and elapsed time. A summary box closes the run. Windows Terminal and VS Code get Unicode glyphs; other consoles get ASCII. When output is redirected (CI, piping to a file), animations are off and the script prints plain lines.
+
+Already-installed plugins are marked `(installed)`. `isled hooks` is preselected only when `isled.exe` is found.
+
+Flags:
+
+```powershell
+.\install-claude-code.ps1 -DryRun        # TUI, then print every command and file write; change nothing
+.\install-claude-code.ps1 -All           # skip the TUI, install the default selection
+.\install-claude-code.ps1 -All -DryRun   # preview the default selection without the TUI
+```
+
+Piped runs (`irm ... | iex`) cannot take flags. Use `& ([scriptblock]::Create((irm <url>))) -DryRun` instead.
+
+Then run `claude` and log in. The script is safe to re-run. A failure in one step does not stop the others, and failures are logged to `%TEMP%\claude-code-setup.log`.
 
 ## Requirements
 
@@ -37,15 +63,33 @@ Then run `claude` and log in. The script is safe to re-run: steps that are alrea
 2. **Adds plugin marketplaces**
    - `anthropics/claude-plugins-official`
    - `JuliusBrussee/caveman`
+   - `jarrodwatts/claude-hud`
+   - `data-goblin/claude-code-filetree`
+   - `JohnnyVizz/claude-kit`
+   - `deadmade/dead-claude-skills`
+   - `NeoLabHQ/context-engineering-kit`
+   - `blader/humanizer`
+   - `erkamyaman/rust-anything`
 3. **Installs plugins** (user scope)
    - `caveman@caveman`
+   - `claude-hud@claude-hud` (run `/claude-hud:setup` afterwards for the status line)
+   - `filetree@claude-code-filetree`
+   - `savvy-progress@claude-kit`
+   - `graphify@dead-claude-skills`
+   - `reflexion@context-engineering-kit`
+   - `humanizer@humanizer`
+   - `rust-anything@rust-anything`
 4. **Installs skills**
    - `find-skills` from `vercel-labs/skills`, via `npx skills add ... -g -a claude-code`
-5. **Applies settings** to `%USERPROFILE%\.claude\settings.json`
+   - `bibtex-tool` from `dnvriend/bibtex-tool`, copied to `%USERPROFILE%\.claude\skills\bibtex-tool`
+   - Skills tied to the claude.ai account (pdf, docx, xlsx, pptx, skill-creator, ...) sync automatically after login
+5. **Clones projects**
+   - [`ai-job-search`](https://github.com/ai-job-search-dev/ai-job-search) to `%USERPROFILE%\ai-job-search` (needs `git`). It is a project template, not a plugin: `cd` into it, run `claude`, then `/setup`. It also needs Python 3.10+, Bun and LaTeX; the script reports which are missing. `/setup` writes personal data into tracked files, so keep any remote private.
+6. **Applies settings** to `%USERPROFILE%\.claude\settings.json`
    - `theme: dark`
    - `inputNeededNotifEnabled`, `agentPushNotifEnabled`: on
-   - `enabledPlugins`: `caveman@caveman`
-   - `extraKnownMarketplaces`: caveman
+   - `enabledPlugins`: all plugins above
+   - `extraKnownMarketplaces`: all third-party marketplaces above
    - `hooks`: `PermissionRequest` (600s timeout), `Notification` and `Stop`, all running `isled --agent-hook claude`
 6. **Applies local settings** to `%USERPROFILE%\.claude\settings.local.json`
    - allows `WebFetch(domain:raw.githubusercontent.com)`
@@ -55,6 +99,6 @@ Then run `claude` and log in. The script is safe to re-run: steps that are alrea
 
 ## Notes
 
-- **Existing settings files are backed up** to `<file>.bak` before changes. Only the keys listed above are overwritten (top-level, so an existing `hooks` or `permissions` block is replaced as a whole); everything else is kept.
+- **Existing settings files are backed up** to `<file>.bak` before changes. Object keys (`enabledPlugins`, `extraKnownMarketplaces`, `hooks`) are merged one level deep, so existing entries stay. The `WebFetch` rule is added to `permissions.allow` without removing existing rules. Files are written as UTF-8 without a BOM.
 - **isled path**: the hooks expect `isled` at `%USERPROFILE%\.local\bin\isled.exe`. If it lives elsewhere, edit the `$isled` variable in the script. If the file is missing, the script warns but still writes the hooks, and they will fail when triggered until `isled` is installed there.
 - **easel** tools come from the claude.ai account, not a local plugin, so they appear after logging in.
