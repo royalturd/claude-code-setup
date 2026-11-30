@@ -145,3 +145,31 @@ Everything else is installed by the script: missing tools are pre-ticked in the 
 - **Existing settings files are backed up** to `<file>.bak` before changes. Object keys (`enabledPlugins`, `extraKnownMarketplaces`, `hooks`) are merged one level deep, so existing entries stay. The `WebFetch` rule is added to `permissions.allow` without removing existing rules. Files are written as UTF-8 without a BOM. The Linux script leaves a file alone, with no backup, when nothing in it would change.
 - **isled path**: the hooks expect `isled` at `%USERPROFILE%\.local\bin\isled.exe` (Linux: `~/.local/bin/isled`). If it lives elsewhere, edit the `$isled` variable in the script (`ISLED` in the Linux script). If the file is missing, the script warns but still writes the hooks, and they will fail when triggered until `isled` is installed there.
 - **easel** tools come from the claude.ai account, not a local plugin, so they appear after logging in.
+
+## Tests
+
+`tests/bench.py` benchmarks `install-claude-code.sh` in a sandbox. Each run uses [bubblewrap](https://github.com/containers/bubblewrap) with no network, a read-only `/usr` and a throwaway home folder. Stub commands stand in for `claude`, `npx`, `git`, `curl`, `sudo` and the package manager, so nothing is installed and the host is never touched. Every run is checked (exit code, summary, settings written and merged correctly, dry runs and re-runs leave files unchanged) before its time counts.
+
+```bash
+python3 tests/bench.py                      # 5 runs of every scenario
+python3 tests/bench.py -n 10 --scenario install-plain install-tty
+python3 tests/bench.py --delay 50           # each stub call takes 50 ms
+python3 tests/bench.py --json results.json  # also write raw timings
+```
+
+Scenarios: `help`, `dry-plain` (`--all --dry-run`, piped), `install-plain` (`--all`, piped), `rerun-plain` (second run in the same home), `install-tty` (`--all` in a terminal, with animations) and `noanim-tty` (`--all --no-anim` in a terminal). The report shows wall time (min, median, mean, max, stdev), CPU time of the installer and everything it ran, and the number of stub calls. Needs Linux, `bwrap` and Python 3.
+
+### Benchmark results
+
+`python3 tests/bench.py` (5 timed runs per scenario after 1 warm-up, stub delay 0 ms) on an AMD Ryzen 5 3500U (8 threads), Ubuntu 26.04, bash 5.3.9, bubblewrap 0.11.1, 2026-11-30:
+
+| Scenario | Min | Median | Mean | Max | Stdev | CPU (mean) | Stub calls |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `help` | 33 ms | 35 ms | 39 ms | 54 ms | 8 ms | 16 ms | 0 |
+| `dry-plain` | 0.90 s | 0.93 s | 0.96 s | 1.06 s | 78 ms | 0.97 s | 1 |
+| `install-plain` | 3.78 s | 3.83 s | 3.83 s | 3.89 s | 42 ms | 2.23 s | 26 |
+| `rerun-plain` | 3.47 s | 3.52 s | 3.55 s | 3.68 s | 92 ms | 2.06 s | 25 |
+| `install-tty` | 7.33 s | 8.51 s | 8.19 s | 8.86 s | 751 ms | 4.07 s | 26 |
+| `noanim-tty` | 3.73 s | 3.78 s | 3.79 s | 3.83 s | 43 ms | 2.16 s | 26 |
+
+With instant stubs, the times are the script's own overhead. Each install step waits in 80 ms polling intervals even when nothing is drawn, and the animations (logo, spinners, progress bar) add about 4 s in a terminal. Real installs take longer because of downloads and package installs.
