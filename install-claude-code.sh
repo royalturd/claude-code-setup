@@ -117,6 +117,9 @@ glyph() {   # glyph <char> <row>
         D) g=('### ' '#  #' '#  #' '#  #' '### ') ;;
         E) g=('####' '#   ' '### ' '#   ' '####') ;;
         O) g=(' ## ' '#  #' '#  #' '#  #' ' ## ') ;;
+        S) g=(' ###' '#   ' ' ## ' '   #' '### ') ;;
+        T) g=('####' ' ## ' ' ## ' ' ## ' ' ## ') ;;
+        P) g=('### ' '#  #' '### ' '#   ' '#   ') ;;
         *) g=('  ' '  ' '  ' '  ' '  ') ;;
     esac
     printf '%s' "${g[$2]}"
@@ -124,8 +127,8 @@ glyph() {   # glyph <char> <row>
 
 LOGO=()
 LOGO_COLORS=("$MAG" "$MAG" "$RED" "$DYELLOW" "$DYELLOW")
-build_logo() {
-    local text='CLAUDE CODE' r i row
+build_logo() {   # build_logo <text>
+    local text=$1 r i row
     for r in 0 1 2 3 4; do
         row=''
         for ((i = 0; i < ${#text}; i++)); do row+="$(glyph "${text:i:1}" "$r") "; done
@@ -136,12 +139,19 @@ build_logo() {
 
 show_logo() {   # show_logo [anim]
     local sub="setup for Linux  $G_DOT  plugins  $G_DOT  skills  $G_DOT  projects  $G_DOT  settings"
-    local by='by royalturd' len r f cut x a b i
-    [ ${#LOGO[@]} -eq 0 ] && build_logo
+    local by='by royalturd' len r f cut x a b i cols
+    cols=$(term_cols)
+    # Full "CLAUDE CODE SETUP" needs ~85 columns; fall back to "CLAUDE CODE", then to one line
+    build_logo 'CLAUDE CODE SETUP'
+    if [ "$cols" -lt $((${#LOGO[0]} + 4)) ]; then
+        build_logo 'CLAUDE CODE'
+    else
+        sub=${sub#setup }
+    fi
     len=${#LOGO[0]}
     echo
-    if [ "$(term_cols)" -lt $((len + 4)) ]; then
-        printf '  %s%sCLAUDE CODE%s %ssetup for Linux%s\n  %s%s%s\n\n' "$B" "$MAG" "$R" "$DGRAY" "$R" "$MAG" "$by" "$R"
+    if [ "$cols" -lt $((len + 4)) ]; then
+        printf '  %s%sCLAUDE CODE SETUP%s %sfor Linux%s\n  %s%s%s\n\n' "$B" "$MAG" "$R" "$DGRAY" "$R" "$MAG" "$by" "$R"
         return
     fi
     if [ "${1:-}" != anim ] || [ "$ANIM" -eq 0 ]; then
