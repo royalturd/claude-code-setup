@@ -15,7 +15,47 @@ green() { printf '\033[32m%s\033[0m\n' "$*"; }
 warn()  { printf '\033[33mWARNING: %s\033[0m\n' "$*" >&2; }
 has()   { command -v "$1" >/dev/null 2>&1; }
 
-has python3 || { echo 'python3 is required to merge settings files.' >&2; exit 1; }
+# 0. Prerequisites: curl (installer), python3 (settings merge), npx (find-skills).
+#    Missing ones are installed with the system package manager.
+sudo_cmd=''
+if [ "$(id -u)" -ne 0 ]; then
+    if has sudo; then sudo_cmd='sudo'; else warn 'sudo not found; package installs may fail.'; fi
+fi
+
+pm=''
+for c in apt-get dnf yum pacman zypper apk brew; do
+    if has "$c"; then pm=$c; break; fi
+done
+
+apt_updated=''
+pkg_install() {
+    case "$pm" in
+        apt-get)
+            if [ -z "$apt_updated" ]; then $sudo_cmd apt-get update -y; apt_updated=1; fi
+            $sudo_cmd env DEBIAN_FRONTEND=noninteractive apt-get install -y "$@" ;;
+        dnf|yum) $sudo_cmd "$pm" install -y "$@" ;;
+        pacman)  $sudo_cmd pacman -Sy --noconfirm --needed "$@" ;;
+        zypper)  $sudo_cmd zypper --non-interactive install "$@" ;;
+        apk)     $sudo_cmd apk add "$@" ;;
+        brew)    brew install "$@" ;;
+        *)       return 1 ;;
+    esac
+}
+
+# ensure <command> <package...>: install packages if command is missing
+ensure() {
+    local cmd=$1; shift
+    if has "$cmd"; then green "==> $cmd found."; return 0; fi
+    cyan "==> $cmd not found, installing ($*)..."
+    pkg_install "$@" && has "$cmd"
+}
+
+ensure curl curl || { echo 'curl is required and could not be installed.' >&2; exit 1; }
+ensure python3 python3 || { echo 'python3 is required and could not be installed.' >&2; exit 1; }
+node_pkgs='nodejs npm'
+[ "$pm" = brew ] && node_pkgs='node'
+# shellcheck disable=SC2086
+ensure npx $node_pkgs || warn 'npx could not be installed; find-skills step will be skipped.'
 
 # 1. Install Claude Code (native installer)
 if ! has claude; then
