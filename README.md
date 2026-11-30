@@ -1,21 +1,49 @@
-# install-claude-code.ps1
+# claude-code-setup
 
 by [royalturd](https://github.com/royalturd)
 
-PowerShell script that sets up Claude Code on Windows with the same plugins, skills and settings as my Linux machine.
+Interactive installers that set up Claude Code with the same plugins, skills, projects and settings on any machine:
+
+- `install-claude-code.ps1` for Windows (PowerShell)
+- `install-claude-code.sh` for Linux (bash)
+
+Both show the same checklist TUI, install the same items and apply the same settings.
 
 ![Checklist TUI of install-claude-code.ps1](assets/tui.png)
 
 ## Linux
-
-`install-claude-code.sh` is the Linux version:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/royalturd/claude-code-setup/main/install-claude-code.sh -o install-claude-code.sh
 bash install-claude-code.sh
 ```
 
-## Usage
+Piping straight into bash also works, and the TUI still reads keys from the terminal:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/royalturd/claude-code-setup/main/install-claude-code.sh | bash
+```
+
+Flags (with a piped run, pass them as `| bash -s -- --dry-run`):
+
+```bash
+bash install-claude-code.sh --dry-run        # TUI, then print every command and file write; change nothing
+bash install-claude-code.sh --all            # skip the TUI, install the default selection
+bash install-claude-code.sh --all --dry-run  # preview the default selection without the TUI
+bash install-claude-code.sh --no-anim        # no animations
+```
+
+The keys, logo, spinners, progress bar and summary box are the same as on Windows. Unicode glyphs are used in UTF-8 terminals, ASCII elsewhere. When output is not a terminal (CI, piping to a file), or `NO_COLOR` or `CI` is set, animations are off and the script prints plain lines. Command output is logged to `/tmp/claude-code-setup.log` (`$TMPDIR` if set); in a dry run the settings diffs go there.
+
+Requirements: `bash`, `curl` and a package manager (`apt-get`, `dnf`, `yum`, `pacman`, `zypper`, `apk` or `brew`). Package installs use `sudo`, and the password is asked once before the install starts. Differences from Windows:
+
+- **Tools**: Git, Node.js + npm and Python 3 come from the system package manager instead of winget. Python 3 is listed under Tools because the settings merge uses it. There is no Windows Terminal item.
+- **TeX Live** replaces MiKTeX: `lualatex`, `xelatex` and the CV packages come from the distro's TeX Live packages (`texlive-luatex`, `texlive-xetex`, `texlive-latex-extra`, `texlive-fonts-extra` on Debian/Ubuntu; matching collections on Fedora and Arch). On other systems install TeX Live yourself.
+- **pypdf + openpyxl** are installed as distro packages (`python3-pypdf`, `python3-openpyxl`) where available, because Debian, Ubuntu and Fedora block `pip install --user`. Elsewhere the script uses `pip install --user`.
+- **Bun** uses the official installer from bun.sh (`unzip` is installed first if missing).
+- Paths: `%USERPROFILE%` below is `~`, the Claude Code installer is `https://claude.ai/install.sh`, and `isled` is expected at `~/.local/bin/isled`.
+
+## Windows usage
 
 Download with the built-in `Invoke-WebRequest` and run (PowerShell):
 
@@ -62,7 +90,7 @@ Piped runs (`irm ... | iex`) cannot take flags. Use `& ([scriptblock]::Create((i
 
 Then run `claude` and log in. The script is safe to re-run. A failure in one step does not stop the others, and failures are logged to `%TEMP%\claude-code-setup.log`.
 
-## Requirements
+## Windows requirements
 
 - Windows with PowerShell 5.1+ or PowerShell 7
 - Internet access
@@ -114,6 +142,6 @@ Everything else is installed by the script: missing tools are pre-ticked in the 
 
 ## Notes
 
-- **Existing settings files are backed up** to `<file>.bak` before changes. Object keys (`enabledPlugins`, `extraKnownMarketplaces`, `hooks`) are merged one level deep, so existing entries stay. The `WebFetch` rule is added to `permissions.allow` without removing existing rules. Files are written as UTF-8 without a BOM.
-- **isled path**: the hooks expect `isled` at `%USERPROFILE%\.local\bin\isled.exe`. If it lives elsewhere, edit the `$isled` variable in the script. If the file is missing, the script warns but still writes the hooks, and they will fail when triggered until `isled` is installed there.
+- **Existing settings files are backed up** to `<file>.bak` before changes. Object keys (`enabledPlugins`, `extraKnownMarketplaces`, `hooks`) are merged one level deep, so existing entries stay. The `WebFetch` rule is added to `permissions.allow` without removing existing rules. Files are written as UTF-8 without a BOM. The Linux script leaves a file alone, with no backup, when nothing in it would change.
+- **isled path**: the hooks expect `isled` at `%USERPROFILE%\.local\bin\isled.exe` (Linux: `~/.local/bin/isled`). If it lives elsewhere, edit the `$isled` variable in the script (`ISLED` in the Linux script). If the file is missing, the script warns but still writes the hooks, and they will fail when triggered until `isled` is installed there.
 - **easel** tools come from the claude.ai account, not a local plugin, so they appear after logging in.
