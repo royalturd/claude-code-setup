@@ -6,6 +6,15 @@ PowerShell script that sets up Claude Code on Windows with the same plugins, ski
 
 ![Checklist TUI of install-claude-code.ps1](assets/tui.png)
 
+## Linux
+
+`install-claude-code.sh` is the Linux version:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/royalturd/claude-code-setup/main/install-claude-code.sh -o install-claude-code.sh
+bash install-claude-code.sh
+```
+
 ## Usage
 
 Download with the built-in `Invoke-WebRequest` and run (PowerShell):
